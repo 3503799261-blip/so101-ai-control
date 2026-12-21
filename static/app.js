@@ -64,6 +64,7 @@
     uvc: {}, uvcDevices: [], uvcEnumerated: false, uvcUnsupported: false, uvcAutoEnumeratedAfterGrant: false,
     cameras: [], cameraDockOpen: true, cameraMirrorAll: true, cameraNextId: 3,
     productActions: [], productPending: false, renameRecordingPending: false, productSelectSignature: "",
+    aiPending: false, aiPlan: null,
   };
   try {
     // A duplicated tab can inherit sessionStorage; do not inherit motion ownership.
@@ -149,11 +150,16 @@
       !state.motionBlocked && !document.hidden && document.hasFocus() && !state.busy && !state.server.busy;
   }
   function acceptState(server) {
+    const released = state.server.armed && !server.armed;
     state.server = server;
     state.online = true;
     state.pollFailures = 0;
     state.lastGoodPoll = Date.now();
     if (!server.armed || server.estop_latched) state.motionBlocked = true;
+    if (state.aiPlan && (released || server.estop_latched)) {
+      displayAiPlan(null);
+      $("aiPlanStatus").textContent = "从臂已退出动作，请重新生成。";
+    }
     if (!server.error) showError("");
     const unloadKey = [
       server.last_unload_verified,
@@ -2137,6 +2143,18 @@
     $("deletePresetBtn").disabled = !selectedPreset || !!selectedPreset.builtin || state.busy;
     $("savePresetBtn").disabled = !connected || state.busy;
     $("presetNameInput").disabled = !connected || state.busy;
+    const aiConfigured = !!s.ai?.configured;
+    const aiIdle = connected && s.motion_ready && !s.busy && !teleop.follow_enabled &&
+      !rec.active && !play.active && !play.paused;
+    $("aiKeyBtn").disabled = !state.online || state.busy || state.aiPending;
+    $("aiKeyStatus").textContent = aiConfigured ? "已设置密钥。" : "尚未设置密钥。";
+    $("aiCommandInput").disabled = state.aiPending;
+    $("aiPlanBtn").disabled = !aiConfigured || !aiIdle || state.busy || state.aiPending;
+    if (!connected && state.aiPlan) {
+      displayAiPlan(null);
+      $("aiPlanStatus").textContent = "从臂已断开，连接后可以重新生成动作。";
+    }
+    $("aiExecuteBtn").disabled = !state.aiPlan || !active || !aiIdle || state.aiPending;
 
     // 3D 视口控件
     VIEW_BUTTONS.forEach(([id, view]) => {
@@ -2294,6 +2312,68 @@
     } catch (error) { log(error.message, true); showError(error.message); }
     finally { state.busy = false; render(); }
   }
+
+  function displayAiPlan(plan) {
+    state.aiPlan = plan;
+    $("aiPlanOutput").hidden = !plan;
+    if (!plan) return;
+    const changes = JOINTS.flatMap((joint, index) => {
+      const delta = (plan.target[index] - plan.start[index]) * 360 / 4096;
+      return delta === 0 ? [] : [joint[1] + " " + (delta > 0 ? "+" : "") + delta.toFixed(1) + "°"];
+    });
+    $("aiPlanChanges").textContent = "预计编码器变化 " + changes.join(" · ");
+    $("aiExecuteBtn").textContent = "执行 · " + plan.label;
+  }
+
+  function resetAiStatus() {
+    $("aiPlanStatus").textContent = "描述一个目标姿态，生成后查看关节变化。";
+  }
+
+  $("aiKeyForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if ($("aiKeyBtn").disabled) return;
+    const input = $("aiKeyInput");
+    const result = await action("/api/ai/key", {key: input.value.trim()}, "已设置 DeepSeek 密钥");
+    if (result) {
+      input.value = "";
+      resetAiStatus();
+    }
+  });
+
+  $("aiCommandInput").addEventListener("input", () => {
+    displayAiPlan(null);
+    resetAiStatus();
+    render();
+  });
+
+  $("aiCommandForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if ($("aiPlanBtn").disabled) return;
+    const command = $("aiCommandInput").value.trim();
+    if (!command) return;
+    displayAiPlan(null);
+    state.aiPending = true;
+    $("aiPlanStatus").textContent = "正在读取从臂姿态并生成动作…";
+    render();
+    try {
+      const response = await request("/api/ai/plan", {command}, {timeout: 22000});
+      displayAiPlan(response.result);
+      $("aiPlanStatus").textContent = "动作已生成。检查工作区并启用动作后，点击下方按钮执行。";
+    } catch (error) {
+      $("aiPlanStatus").textContent = error.message;
+    } finally {
+      state.aiPending = false;
+      render();
+    }
+  });
+
+  $("aiExecuteBtn").addEventListener("click", async () => {
+    if ($("aiExecuteBtn").disabled || !state.aiPlan) return;
+    const planId = state.aiPlan.id;
+    displayAiPlan(null);
+    const result = await action("/api/ai/execute", {plan_id: planId}, "已提交 AI 生成的姿态目标");
+    $("aiPlanStatus").textContent = result ? "目标已提交，可在右侧查看关节读数。" : "动作未确认，请查看控制台提示。";
+  });
 
   async function emergency(reason = "手动紧急卸力", keepalive = false) {
     state.safetyGeneration += 1;

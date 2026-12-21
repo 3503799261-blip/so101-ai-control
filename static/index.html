@@ -112,7 +112,7 @@
       <div class="bench-right">
         <div class="tabbar" role="tablist" aria-label="控制面板切换">
           <button id="tabSerialBtn" type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panelSerial">串口与双臂</button>
-          <button id="tabControlBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelControl">滑块与预设</button>
+          <button id="tabControlBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelControl">动作控制</button>
           <button id="tabRecordBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelRecord">录制与回放</button>
           <button id="tabSceneBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelScene">工位与相机</button>
           <button id="tabLogBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelLog">操作日志</button>
@@ -165,12 +165,38 @@
 
           <section id="panelControl" class="panel tab-panel" aria-labelledby="motionTitle" role="tabpanel" hidden>
             <div class="panel-title"><div><p class="eyebrow">主动控制</p><h2 id="motionTitle">网页滑块、预设点位与软启动</h2></div><button id="disarmBtn" type="button" class="secondary" disabled>退出动作并卸力</button></div>
-            <p id="controlGuide" class="small control-guide">四种操控：拖六轴滑块、点底部 ±1°、选预设，或到「串口与双臂」开手柄跟随。</p>
+            <p id="controlGuide" class="small control-guide">可输入文字、调六轴滑块、点底部 ±1°、选预设，或到「串口与双臂」开手柄跟随。</p>
             <p id="motionSettings" class="muted">默认限速 15°/s、限加速度 30°/s²；首次缓入至少 3 秒。回放会按这些限制重新定时。</p>
             <div id="limitsNotice" class="alert warning">正在检查软件限位。只读验机不要求本地校准；主动动作需要已确认的六轴范围。</div>
             <div class="arm-row">
               <label class="confirm-label"><input id="armConfirm" type="checkbox">我已确认现场支撑、活动空间、软件限位和当前位置，可以启用动作</label>
               <button id="armBtn" type="button" disabled>启用动作</button>
+            </div>
+            <div class="control-block">
+              <h3>AI 文字控制</h3>
+              <form id="aiCommandForm" class="record-row">
+                <label>目标姿态
+                  <input id="aiCommandInput" type="text" maxlength="300" autocomplete="off" required
+                         placeholder="例如：让夹爪张开">
+                </label>
+                <button id="aiPlanBtn" type="submit" disabled>生成动作按钮</button>
+              </form>
+              <p id="aiPlanStatus" class="small muted" role="status">连接从臂并设置 DeepSeek 后即可生成动作。</p>
+              <div id="aiPlanOutput" hidden>
+                <p id="aiPlanChanges" class="small"></p>
+                <button id="aiExecuteBtn" type="button" disabled>执行动作</button>
+              </div>
+              <details class="fold-block">
+                <summary>DeepSeek 设置</summary>
+                <p class="small muted">指令、关节角度和预设名称会发送给 DeepSeek。页面填写的密钥保存在本次控制台进程内。</p>
+                <form id="aiKeyForm" class="record-row">
+                  <label>API 密钥
+                    <input id="aiKeyInput" type="password" maxlength="256" autocomplete="off" required>
+                  </label>
+                  <button id="aiKeyBtn" type="submit" class="secondary" disabled>设置密钥</button>
+                </form>
+                <p id="aiKeyStatus" class="small muted" role="status">正在检查密钥状态。</p>
+              </details>
             </div>
             <div class="control-block">
               <h3>六轴目标滑块</h3>

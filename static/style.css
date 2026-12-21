@@ -136,7 +136,7 @@ p { margin-bottom: 13px; }
   margin: 13px 0;
 }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 650; }
-input[type=text], input[type=number], select {
+input[type=text], input[type=number], input[type=password], select {
   min-height: 42px;
   background: #fff;
   border: 1px solid var(--line-strong);
@@ -951,6 +951,7 @@ select { min-width: 190px; }
   .tab-panel button.small-button { min-height: 26px; padding: 2px 8px; }
   .tab-panel input[type=text],
   .tab-panel input[type=number],
+  .tab-panel input[type=password],
   .tab-panel select { min-height: 30px; padding: 3px 8px; font-size: 12px; }
   .tab-panel select { min-width: 0; }
   .tab-panel label { font-size: 12px; gap: 3px; }
