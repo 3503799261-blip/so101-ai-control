@@ -121,6 +121,7 @@ class AIControlTests(unittest.TestCase):
                     response = call("/api/ai/key", {"key":api_key})
                     assert api_key not in json.dumps(response)
                     assert call("/api/status")["state"]["ai"]["configured"]
+                    assert call("/api/status")["state"]["ai"]["automatic_steps"]
                     plan = call("/api/ai/plan", {"command":"肘部编码器加 5°"})["result"]
                     assert plan["start"] == [2048] * 6 and plan["target"] == [2048, 2048, 2105, 2048, 2048, 2048]
                     assert "encoder_deg" in inputs[-1][1]["joints"][0]
@@ -145,6 +146,35 @@ class AIControlTests(unittest.TestCase):
                     shared["intent"] = {"type":"joints","changes":[{"joint":"elbow_flex","mode":"relative","degrees":150}]}
                     call("/api/ai/plan", {"command":"肘部编码器加 150°"}, code=409)
                     assert runtime._ai_plan is None
+
+                    shared["intent"] = {"type": "joints", "changes": [
+                        {"joint": "elbow_flex", "mode": "relative_auto", "direction": "decrease", "amount": "slight"},
+                        {"joint": "wrist_roll", "mode": "relative", "degrees": 4},
+                    ]}
+                    plan = call("/api/ai/plan", {"command": "肘部编码器减少一点，腕旋转编码器增加 4 度"})["result"]
+                    expected = positions.copy()
+                    expected[2] -= round(2 * app.TICKS_PER_DEG)
+                    expected[4] += round(4 * app.TICKS_PER_DEG)
+                    assert plan["target"] == expected
+                    assert plan["automatic_joints"] == ["elbow_flex"]
+                    assert runtime._active_segment is None and not bus.commands
+
+                    partial_gripper = {
+                        "joint": "gripper", "mode": "relative_auto", "direction": "increase", "amount": "more",
+                    }
+                    shared["intent"] = {"type": "joints", "changes": [partial_gripper]}
+                    upper = config["motion"]["soft_limits"]["gripper"][1]
+                    original_gripper = positions[5]
+                    positions[5] = upper - 4
+                    plan = call("/api/ai/plan", {"command": "夹爪多张开一点"})["result"]
+                    assert plan["target"] == [*positions[:5], upper]
+                    assert plan["automatic_joints"] == ["gripper"]
+                    positions[5] = upper
+                    call("/api/ai/plan", {"command": "夹爪再张开一点"}, code=409)
+                    assert runtime._ai_plan is None
+                    positions[5] = original_gripper
+                    partial_gripper["degrees"] = 175
+                    call("/api/ai/plan", {"command": "夹爪张开一点"}, code=400)
 
                     shared["intent"] = {"type":"joints","changes":[{"joint":"gripper","mode":"open"}]}
                     plan = call("/api/ai/plan", {"command":"张开夹爪"})["result"]

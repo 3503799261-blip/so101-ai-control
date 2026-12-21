@@ -592,7 +592,7 @@ class Runtime:
                 "teleop": self._teleop_status(),
                 "camera": self.camera.status(),
                 "product": self._product_status(),
-                "ai": {"configured": bool(self._ai_key)},
+                "ai": {"configured": bool(self._ai_key), "automatic_steps": True},
                 "presets": self.list_presets(),
             }
 
@@ -1349,10 +1349,11 @@ class Runtime:
         if kind == "preset" and set(intent) == {"type", "id"}:
             preset = next((row for row in presets if row["id"] == intent["id"]), None)
             if preset is not None:
-                return self._validate_target(preset["raw"]), f"移动到「{preset['name']}」"
+                return self._validate_target(preset["raw"]), f"移动到「{preset['name']}」", []
         if kind == "joints":
             changes = joint_changes(intent, JOINT_NAMES)
             target = list(current)
+            automatic_joints = []
             for index, name in enumerate(JOINT_NAMES):
                 if name not in changes:
                     continue
@@ -1361,6 +1362,13 @@ class Runtime:
                     target[index] += round(degrees * TICKS_PER_DEG)
                 elif mode == "absolute":
                     target[index] = round(degrees * TICKS_PER_DEG)
+                elif mode == "relative_auto":
+                    limit = self.limits["joints"][index]
+                    requested = current[index] + round(degrees * TICKS_PER_DEG)
+                    target[index] = max(limit["min"], min(limit["max"], requested))
+                    if target[index] == current[index]:
+                        raise SafetyError(f"{name} 朝该方向已达到软件限位，请更换方向。")
+                    automatic_joints.append(name)
                 else:
                     limit = self.limits["joints"][index]
                     target[index] = limit["max" if mode == "open" else "min"]
@@ -1369,8 +1377,8 @@ class Runtime:
                 label = "张开夹爪"
             elif changes == {"gripper": ("close", None)}:
                 label = "合拢夹爪"
-            return self._validate_target(target), label
-        raise ValueError("这条指令还无法生成目标。可指定已有预设、夹爪开合，或明确给出关节的编码器角度变化。")
+            return self._validate_target(target), label, automatic_joints
+        raise ValueError("这条指令还无法生成目标。可指定已有预设、夹爪开合，或给出关节及编码器增减方向。")
 
     def plan_ai_pose(self, command, client_id):
         client_id = self._client(client_id)
@@ -1416,7 +1424,7 @@ class Runtime:
                     raise SafetyError("从臂状态已变化，请重新生成动作。")
                 allowed_ids = {row["id"] for row in presets}
                 live_presets = [row for row in self.list_presets() if row["id"] in allowed_ids]
-                target, label = self._ai_pose(intent, live_presets, fresh)
+                target, label, automatic = self._ai_pose(intent, live_presets, fresh)
                 if target == fresh:
                     raise ValueError("从臂已经处于目标姿态。")
                 plan_id = secrets.token_urlsafe(24)
@@ -1424,7 +1432,8 @@ class Runtime:
                     "id": plan_id, "client_id": client_id, "bus": bus, "fingerprint": fingerprint,
                     "start": fresh, "target": target,
                 }
-                return {"id": plan_id, "label": label, "start": fresh, "target": target}
+                return {"id": plan_id, "label": label, "start": fresh, "target": target,
+                        "automatic_joints": automatic}
         finally:
             self._ai_request_lock.release()
 

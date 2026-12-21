@@ -2148,6 +2148,7 @@
       !rec.active && !play.active && !play.paused;
     $("aiKeyBtn").disabled = !state.online || state.busy || state.aiPending;
     $("aiKeyStatus").textContent = aiConfigured ? "已设置密钥。" : "尚未设置密钥。";
+    $("aiCommandInput").placeholder = s.ai?.automatic_steps ? "例如：让夹爪张开一点" : "例如：让夹爪张开";
     $("aiCommandInput").disabled = state.aiPending;
     $("aiPlanBtn").disabled = !aiConfigured || !aiIdle || state.busy || state.aiPending;
     if (!connected && state.aiPlan) {
@@ -2317,9 +2318,12 @@
     state.aiPlan = plan;
     $("aiPlanOutput").hidden = !plan;
     if (!plan) return;
+    const automatic = new Set(plan.automatic_joints || []);
     const changes = JOINTS.flatMap((joint, index) => {
       const delta = (plan.target[index] - plan.start[index]) * 360 / 4096;
-      return delta === 0 ? [] : [joint[1] + " " + (delta > 0 ? "+" : "") + delta.toFixed(1) + "°"];
+      if (delta === 0) return [];
+      const angle = (delta > 0 ? "+" : "") + delta.toFixed(1) + "°";
+      return [joint[1] + " " + angle + (automatic.has(joint[0]) ? "（自动估算）" : "")];
     });
     $("aiPlanChanges").textContent = "预计编码器变化 " + changes.join(" · ");
     $("aiExecuteBtn").textContent = "执行 · " + plan.label;
