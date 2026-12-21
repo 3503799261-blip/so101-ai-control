@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>SO-101 控制台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/static/so101_viewer.js"></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-status" aria-live="polite">
+      <span id="connectionBadge" class="badge">未连接</span>
+      <span id="leaderBadge" class="badge">主臂未挂载</span>
+      <span id="motionBadge" class="badge">只读</span>
+      <span id="followBadge" class="badge">跟随关闭</span>
+    </div>
+    <button id="estopBtn" type="button" class="estop" title="立即请求六轴卸力并锁存停止；也可按 Esc">一键紧急卸力 <kbd>Esc</kbd></button>
+  </header>
+
+  <main class="shell">
+    <div class="notice-stack">
+      <noscript><div class="alert danger">请在本机浏览器启用 JavaScript。没有页面控制时不要进入动作模式。</div></noscript>
+      <div id="connectionError" class="alert danger" role="alert" hidden></div>
+      <div id="unloadFeedback" class="alert warning" role="status" hidden></div>
+      <div id="estopNotice" class="alert danger" hidden>
+        <strong>紧急卸力已锁存。</strong> 先查看六轴力矩读回；解除锁存只恢复操作入口，不会重新上力矩。
+        <button id="resetEstopBtn" type="button" class="secondary">解除锁存，保持只读</button>
+      </div>
+      <div id="focusNotice" class="alert warning" hidden>页面离开前台或通信中断，动作心跳已停止。确认现场后，再明确启用动作；返回页面不会自动恢复。</div>
+    </div>
+
+    <div class="workbench">
+      <div class="bench-left">
+        <section class="panel viewer-panel" aria-labelledby="viewerTitle">
+          <div class="panel-title">
+            <div><p class="eyebrow">预览</p><h1 id="viewerTitle">实时姿态、目标虚影与主臂参考</h1></div>
+            <div class="viewer-title-actions">
+              <span class="local-label">本地网格 · 零外网</span>
+              <button id="cameraDockToggleBtn" type="button" class="secondary small-button" aria-expanded="true" aria-controls="cameraDock">收起相机</button>
+            </div>
+          </div>
+          <div class="viewer-toolbar">
+            <div class="view-buttons" role="group" aria-label="视角预设">
+              <button id="viewIsoBtn" type="button" class="secondary small-button">等轴测</button>
+              <button id="viewFrontBtn" type="button" class="secondary small-button">正视</button>
+              <button id="viewSideBtn" type="button" class="secondary small-button">侧视</button>
+              <button id="viewTopBtn" type="button" class="secondary small-button">俯视</button>
+              <button id="viewOverheadPovBtn" type="button" class="secondary small-button">顶视相机 POV</button>
+              <button id="viewWristPovBtn" type="button" class="secondary small-button">腕部相机 POV</button>
+            </div>
+            <div class="view-buttons" role="group" aria-label="双臂排布">
+              <button id="layoutSideBySideBtn" type="button" class="secondary small-button active-view">并排</button>
+              <button id="layoutOverlayBtn" type="button" class="secondary small-button">叠合</button>
+            </div>
+            <label class="toolbar-field" for="sourceSelect">3D 显示源
+              <select id="sourceSelect">
+                <option value="auto">自动</option>
+                <option value="follower">12V 从臂</option>
+                <option value="leader">7.4V 主臂</option>
+              </select>
+            </label>
+            <label class="toolbar-check"><input id="ghostToggle" type="checkbox" checked>目标虚影</label>
+            <label class="toolbar-check"><input id="trailToggle" type="checkbox" checked>TCP 尾迹</label>
+            <label class="toolbar-check"><input id="propsLockToggle" type="checkbox">锁定布局</label>
+          </div>
+          <div class="viewer-stage">
+            <div id="viewerHost" class="viewer-host">
+              <p id="viewerFallback" class="viewer-fallback">3D 数字孪生待初始化：需要支持 WebGL 的浏览器，以及已就位的本地 vendor 与 meshes 资源。长时间没有画面时，请以六轴读回卡片为准。</p>
+            </div>
+            <aside id="cameraDock" class="camera-dock" aria-label="UVC 实时相机显示区">
+              <div class="camera-dock-head">
+                <strong>UVC 实时相机</strong>
+                <span id="cameraCountBadge" class="badge">2 路</span>
+                <label class="toolbar-check camera-mirror-all"><input id="uvcMirrorToggle" type="checkbox" checked>镜像</label>
+              </div>
+              <div class="camera-dock-controls">
+                <div class="camera-add-row">
+                  <input id="cameraNameInput" type="text" maxlength="24" placeholder="机位名称（可选）" autocomplete="off" aria-label="新增摄像头名称">
+                  <button id="cameraAddBtn" type="button" class="small-button">+ 添加摄像头</button>
+                </div>
+                <div class="camera-tool-row">
+                  <button id="uvcRefreshBtn" type="button" class="secondary small-button">刷新设备</button>
+                  <button id="cameraResetBtn" type="button" class="secondary small-button">恢复默认</button>
+                </div>
+              </div>
+              <div id="cameraCardList" class="camera-card-list"></div>
+              <p id="uvcStatus" class="camera-dock-status small muted" aria-live="polite">尚未开启摄像头。仅点击开启或刷新设备时调用本机浏览器接口。</p>
+            </aside>
+          </div>
+          <div id="telemetryBar" class="telemetry-bar">
+            <span class="telemetry-item">STL <strong id="stlProgress">0/13</strong></span>
+            <span class="telemetry-item">TCP <strong id="tcpReadout">TCP 未就绪</strong></span>
+            <span class="telemetry-item">来源 <strong id="poseSourceLabel">尚无实时读数</strong></span>
+            <span class="telemetry-item">排布 <strong id="layoutModeLabel">单臂居中</strong></span>
+            <span class="telemetry-item">视角 <strong id="cameraModeLabel">自由视角</strong></span>
+            <span class="telemetry-item">虚影 <strong id="ghostLabel">未设置</strong></span>
+          </div>
+          <p class="small muted viewer-note">姿态来源如实说明：3D 姿态由编码器 raw 计数按 4096 计数/圈映射到关节角，编码器零位不等于机械零位；未做现场标定时仅供预览。夹爪显示电机轴角，不等于指间距离。</p>
+        </section>
+
+        <section class="panel axes-panel" aria-labelledby="axesTitle">
+          <div class="panel-title"><div><p class="eyebrow">实时读回</p><h2 id="axesTitle">六个轴的读回与小幅点动</h2></div><span id="readTimestamp" class="small muted">尚无硬件读数</span></div>
+          <p class="small muted axes-note">角度仅按当前编码器计数显示，不代表已经确认机械零位。主臂读数只读显示，不提供任何写入入口。</p>
+          <div id="jointCards" class="joint-grid"></div>
+        </section>
+      </div>
+
+      <div class="bench-right">
+        <div class="tabbar" role="tablist" aria-label="控制面板切换">
+          <button id="tabSerialBtn" type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panelSerial">串口与双臂</button>
+          <button id="tabControlBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelControl">滑块与预设</button>
+          <button id="tabRecordBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelRecord">录制与回放</button>
+          <button id="tabSceneBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelScene">工位与相机</button>
+          <button id="tabLogBtn" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelLog">操作日志</button>
+        </div>
+
+        <div class="tabview">
+          <section id="panelSerial" class="panel connection-panel tab-panel" aria-labelledby="connectionTitle" role="tabpanel">
+            <div class="panel-title"><div><p class="eyebrow">串口接入</p><h2 id="connectionTitle">12V 从臂与可选 7.4V 主臂</h2></div><span class="local-label">本机免密 · 127.0.0.1</span></div>
+            <div class="connection-row">
+              <label class="port-label" for="portSelect">12V 从臂串口<select id="portSelect"><option value="auto">自动匹配已配置设备</option></select></label>
+              <button id="portsBtn" type="button" class="secondary">刷新 COM</button>
+              <button id="connectBtn" type="button">只读连接</button>
+              <button id="disconnectBtn" type="button" class="secondary" disabled>断开连接</button>
+              <button id="snapshotBtn" type="button" class="secondary" disabled>导出当前基准快照</button>
+            </div>
+            <p id="portDetail" class="small muted">COM 枚举不会打开或探测其他设备；多条总线时请明确选择。</p>
+            <label id="legacyPortsWrap" class="toolbar-check" hidden><input id="showLegacyPortsToggle" type="checkbox">显示传统串口（ttyS*）</label>
+            <p id="snapshotResult" class="result-path" aria-live="polite"></p>
+
+            <div class="section-divider"></div>
+            <div class="leader-head">
+              <h3>可选 7.4V 主臂（强制只读锁死）</h3>
+              <span id="leaderStatusBadge" class="badge">未挂载</span>
+            </div>
+            <p class="small muted">主臂只读：任何路径都不会对主臂使能、卸力、写目标或写 EEPROM；主臂与从臂不允许使用同一个串口。</p>
+            <div class="connection-row">
+              <label class="port-label" for="leaderPortSelect">7.4V 主臂串口<select id="leaderPortSelect"><option value="">选择主臂串口</option></select></label>
+              <button id="leaderConnectBtn" type="button">只读挂载主臂</button>
+              <button id="leaderDisconnectBtn" type="button" class="secondary" disabled>断开主臂</button>
+            </div>
+            <label class="confirm-label"><input id="teleopFollowToggle" type="checkbox" disabled>同步驱动 12V 从臂安全跟随</label>
+            <p id="teleopStatusNotice" class="small muted" aria-live="polite">请先挂载 7.4V 只读主臂，并明确使能 12V 从臂。</p>
+            <div class="follow-config">
+              <label for="followDeadbandInput">跟随死区 raw<input id="followDeadbandInput" type="number" min="0" max="100" step="1" value="0" autocomplete="off"></label>
+              <label for="followSmoothingInput">平滑滤波 0-0.95<input id="followSmoothingInput" type="number" min="0" max="0.95" step="0.05" value="0" autocomplete="off"></label>
+              <button id="followConfigBtn" type="button" class="secondary">应用跟随参数</button>
+            </div>
+            <div class="follow-config">
+              <label class="confirm-label"><input id="followRecordToggle" type="checkbox" disabled>主从边跟边录</label>
+              <label for="followRecordName">跟随动作名称<input id="followRecordName" type="text" maxlength="80" placeholder="例如：跟随取放" autocomplete="off" disabled></label>
+            </div>
+            <p id="followRecordStatus" class="small muted" aria-live="polite">开启安全跟随后可一键边跟边录；停止跟随时自动保存为可回放动作。</p>
+            <p class="small muted safety-line">顶部按钮与 Esc 只发送软件卸力请求；USB 或供电故障时可能无法送达，现场仍须能直接断电。无力矩时请支撑机械臂。</p>
+            <footer class="safety-footer">
+              <strong>硬件安全与物理断电</strong>
+              <p>顶部按钮与 Esc 只发送软件卸力请求。USB 或供电故障时可能无法送达；以舵机读回和现场状态为准，现场仍须能直接断电。无力矩时请支撑机械臂。</p>
+              <p>7.4V 主臂在本页面强制只读；跟随只驱动 12V 从臂，并受使能状态、软件限位、缓入限速与急停统一管辖。</p>
+            </footer>
+          </section>
+
+          <section id="panelControl" class="panel tab-panel" aria-labelledby="motionTitle" role="tabpanel" hidden>
+            <div class="panel-title"><div><p class="eyebrow">主动控制</p><h2 id="motionTitle">网页滑块、预设点位与软启动</h2></div><button id="disarmBtn" type="button" class="secondary" disabled>退出动作并卸力</button></div>
+            <p id="controlGuide" class="small control-guide">四种操控：拖六轴滑块、点底部 ±1°、选预设，或到「串口与双臂」开手柄跟随。</p>
+            <p id="motionSettings" class="muted">默认限速 15°/s、限加速度 30°/s²；首次缓入至少 3 秒。回放会按这些限制重新定时。</p>
+            <div id="limitsNotice" class="alert warning">正在检查软件限位。只读验机不要求本地校准；主动动作需要已确认的六轴范围。</div>
+            <div class="arm-row">
+              <label class="confirm-label"><input id="armConfirm" type="checkbox">我已确认现场支撑、活动空间、软件限位和当前位置，可以启用动作</label>
+              <button id="armBtn" type="button" disabled>启用动作</button>
+            </div>
+            <div class="control-block">
+              <h3>六轴目标滑块</h3>
+              <p class="small muted">拖动只更新 3D 虚影；确认后再执行。离开本页前台或断联会停止并请求卸力。</p>
+              <div class="slider-grid">
+                <label class="slider-field"><span>底座</span><input id="slider-0" type="range" min="0" max="4095" step="1" value="2048"><span id="slider-value-0" class="slider-value">2048</span></label>
+                <label class="slider-field"><span>肩部</span><input id="slider-1" type="range" min="0" max="4095" step="1" value="2048"><span id="slider-value-1" class="slider-value">2048</span></label>
+                <label class="slider-field"><span>肘部</span><input id="slider-2" type="range" min="0" max="4095" step="1" value="2048"><span id="slider-value-2" class="slider-value">2048</span></label>
+                <label class="slider-field"><span>腕俯仰</span><input id="slider-3" type="range" min="0" max="4095" step="1" value="2048"><span id="slider-value-3" class="slider-value">2048</span></label>
+                <label class="slider-field"><span>腕旋转</span><input id="slider-4" type="range" min="0" max="4095" step="1" value="2048"><span id="slider-value-4" class="slider-value">2048</span></label>
+                <label class="slider-field"><span>夹爪</span><input id="slider-5" type="range" min="0" max="4095" step="1" value="2048"><span id="slider-value-5" class="slider-value">2048</span></label>
+              </div>
+              <div class="button-row"><button id="targetBtn" type="button" disabled>软启动移动到目标</button></div>
+            </div>
+
+            <div class="control-block">
+              <h3>预设点位</h3>
+              <p class="small muted">点击预设只填入目标并更新 3D 虚影；执行预设需要先启用动作。</p>
+              <p id="presetStatus" class="small muted" aria-live="polite">内置预设随本机限位适配；自定义保留原值，超限不会执行。</p>
+              <div id="presetButtons" class="preset-buttons"></div>
+              <div class="record-row preset-action-row">
+                <button id="presetMoveBtn" type="button" disabled>软启动移动到预设</button>
+                <label for="presetSelect">已选预设<select id="presetSelect"><option value="">尚无预设</option></select></label>
+              </div>
+              <div class="record-row">
+                <label for="presetNameInput">保存当前读数为预设<input id="presetNameInput" type="text" maxlength="40" placeholder="例如：取料位置" autocomplete="off"></label>
+                <button id="savePresetBtn" type="button" class="secondary" disabled>保存预设</button>
+                <button id="deletePresetBtn" type="button" class="secondary" disabled>删除已选自定义预设</button>
+              </div>
+            </div>
+
+            <details class="target-details">
+              <summary>指定六轴 raw 目标</summary>
+              <p class="small muted">填写不会移动机械臂；点击「软启动移动到目标」后才会按限速规划。超出软件范围会拒绝，不会自动截断到边界。</p>
+              <div id="targetInputs" class="target-grid"></div>
+              <div class="button-row"><button id="fillTargetsBtn" type="button" class="secondary" disabled>用当前读数填入</button></div>
+            </details>
+          </section>
+
+          <section id="panelRecord" class="panel tab-panel" aria-labelledby="recordTitle" role="tabpanel" hidden>
+            <div class="panel-title"><div><p class="eyebrow">动作管理</p><h2 id="recordTitle">录制、回放与离线轨迹预览</h2></div><span id="recordStatus" class="badge">未录制</span></div>
+            <p class="muted">先确认六轴已经卸力并可靠支撑，再用手引导录制。录制只采集读数；回放需要明确启用动作。</p>
+            <div class="record-row">
+              <label for="recordName">动作名称<input id="recordName" type="text" maxlength="80" placeholder="例如：取料位置到放料位置" autocomplete="off"></label>
+              <button id="recordStartBtn" type="button" disabled>开始只读录制</button>
+              <button id="recordStopBtn" type="button" class="secondary" disabled>结束并保存</button>
+            </div>
+            <div class="section-divider"></div>
+            <div class="record-row">
+              <label for="recordingSelect">已保存动作<select id="recordingSelect"><option value="">尚无录制</option></select></label>
+              <button id="recordingsBtn" type="button" class="secondary">刷新动作</button>
+              <button id="playBtn" type="button" disabled>回放一次</button>
+              <button id="pauseBtn" type="button" class="secondary" disabled>暂停并卸力</button>
+              <button id="resumeBtn" type="button" disabled>继续回放</button>
+              <button id="stopBtn" type="button" class="secondary" disabled>停止并卸力</button>
+            </div>
+            <div class="record-row">
+              <label for="recordingNameInput">重命名已选动作<input id="recordingNameInput" type="text" maxlength="80" placeholder="输入新名称" autocomplete="off"></label>
+              <button id="renameRecordingBtn" type="button" class="secondary" disabled>重命名</button>
+              <button id="deleteRecordingBtn" type="button" class="secondary" disabled>删除动作</button>
+            </div>
+            <p id="playbackStatus" class="small muted" aria-live="polite">没有待执行动作。不会自动加载或播放历史轨迹。</p>
+            <div class="section-divider"></div>
+            <div class="record-row">
+              <button id="previewRecordingBtn" type="button" class="secondary" disabled>3D 轨迹预览</button>
+              <button id="stopPreviewBtn" type="button" class="secondary" disabled>停止预览</button>
+              <span id="previewStatus" class="small muted" aria-live="polite">离线预览只在网页 3D 视口里回放，不写串口、不驱动机械臂。</span>
+            </div>
+
+            <details id="productOrderDetails" class="fold-block">
+              <summary>多动作串联工单（录制 + 预设）</summary>
+              <p class="small muted">工单只串联已保存动作与预设点位，执行仍走现有安全轨迹队列；没有任何离线推演或假物理。</p>
+              <div class="product-builder">
+                <label for="productActionType">动作类型<select id="productActionType"><option value="recording">已保存动作</option><option value="preset">预设点位</option></select></label>
+                <label for="productActionSelect">动作<select id="productActionSelect"><option value="">尚无动作</option></select></label>
+                <button id="productAddBtn" type="button" class="secondary small-button">加入工单</button>
+                <label for="productLoops">循环次数<input id="productLoops" type="number" min="1" max="20" step="1" value="1"></label>
+              </div>
+              <ol id="productActionList" class="product-list"><li class="muted">工单为空。可串联已保存动作和预设点位。</li></ol>
+              <div class="button-row">
+                <button id="productRunBtn" type="button" disabled>执行工单</button>
+                <button id="productStopBtn" type="button" class="secondary" disabled>停止工单并卸力</button>
+              </div>
+              <p id="productStatus" class="small muted" aria-live="polite">尚未执行工单。完成后在此显示本回合耗时、动作段数、最大追踪误差与软限位接触。</p>
+            </details>
+          </section>
+
+          <section id="panelScene" class="panel tab-panel" aria-labelledby="sceneTitle" role="tabpanel" hidden>
+            <div class="panel-title"><div><p class="eyebrow">工位与相机</p><h2 id="sceneTitle">工位布局、双摄道具与画面预览</h2></div><span id="layoutPersistStatus" class="badge">布局未记忆</span></div>
+            <p class="muted">工位布局只影响本机 3D 视口与道具摆放；所有微调都自动记忆到本机浏览器，不产生任何网络请求，也不写串口。</p>
+
+            <div class="scene-block">
+              <h3>工位布局与锁定</h3>
+              <div class="button-row">
+                <button id="resetLayoutBtn" type="button" class="secondary small-button">重置默认工位</button>
+                <button id="clearTrailBtn" type="button" class="secondary small-button">清空 TCP 尾迹</button>
+              </div>
+              <div class="prop-buttons" role="group" aria-label="道具快速选择">
+                <button id="selectPropOverheadBtn" type="button" class="secondary small-button">顶视相机支架</button>
+                <button id="selectPropMatABtn" type="button" class="secondary small-button">工位 A 标定垫</button>
+                <button id="selectPropMatBBtn" type="button" class="secondary small-button">工位 B 标定垫</button>
+              </div>
+              <p id="layoutLockHint" class="small muted" aria-live="polite">布局未锁定：可在 3D 视口内拖拽道具，微调会自动记忆。</p>
+            </div>
+
+            <div class="scene-block">
+              <h3>200W 顶视相机支架</h3>
+              <label class="toolbar-check"><input id="overheadCamToggle" type="checkbox" checked>显示 3D 顶视相机</label>
+              <div class="scene-grid">
+                <label for="overheadXInput">X mm<input id="overheadXInput" type="number" min="-355" max="355" step="1" value="340" autocomplete="off"></label>
+                <label for="overheadYInput">Y mm<input id="overheadYInput" type="number" min="45" max="555" step="1" value="70" autocomplete="off"></label>
+                <label for="overheadHeightInput">高度 mm<input id="overheadHeightInput" type="number" min="300" max="800" step="1" value="550" autocomplete="off"></label>
+                <label for="overheadYawInput">Yaw °<input id="overheadYawInput" type="number" min="-180" max="180" step="1" value="-24" autocomplete="off"></label>
+                <label for="overheadPitchInput">Pitch °<input id="overheadPitchInput" type="number" min="-90" max="0" step="1" value="-70" autocomplete="off"></label>
+              </div>
+              <label class="toolbar-check"><input id="overheadFrustumToggle" type="checkbox">显示视锥与台面投影框</label>
+            </div>
+
+            <div class="scene-block">
+              <h3>工位 A / B 标定垫</h3>
+              <div class="scene-grid">
+                <label for="matAXInput">A · X mm<input id="matAXInput" type="number" min="-335" max="335" step="1" value="105" autocomplete="off"></label>
+                <label for="matAYInput">A · Y mm<input id="matAYInput" type="number" min="55" max="545" step="1" value="350" autocomplete="off"></label>
+                <label for="matAYawInput">A · Yaw °<input id="matAYawInput" type="number" min="-180" max="180" step="1" value="0" autocomplete="off"></label>
+                <label for="matBXInput">B · X mm<input id="matBXInput" type="number" min="-335" max="335" step="1" value="295" autocomplete="off"></label>
+                <label for="matBYInput">B · Y mm<input id="matBYInput" type="number" min="55" max="545" step="1" value="350" autocomplete="off"></label>
+                <label for="matBYawInput">B · Yaw °<input id="matBYawInput" type="number" min="-180" max="180" step="1" value="0" autocomplete="off"></label>
+              </div>
+            </div>
+
+            <div class="scene-block">
+              <h3>100W 腕部随动相机（骨骼绑定）</h3>
+              <label class="toolbar-check"><input id="wristCamToggle" type="checkbox" checked>显示 3D 腕部相机</label>
+              <label class="toolbar-check"><input id="wristFrustumToggle" type="checkbox">显示腕部视锥</label>
+              <div class="scene-grid">
+                <label for="wristOffsetAxialInput">轴向 mm<input id="wristOffsetAxialInput" type="number" min="-40" max="40" step="1" value="0" autocomplete="off"></label>
+                <label for="wristOffsetRadialInput">径向 mm<input id="wristOffsetRadialInput" type="number" min="-40" max="40" step="1" value="0" autocomplete="off"></label>
+                <label for="wristPitchInput">俯仰 °<input id="wristPitchInput" type="number" min="-45" max="45" step="1" value="0" autocomplete="off"></label>
+              </div>
+            </div>
+
+            <div class="scene-block" id="customCamerasBlock">
+              <h3>3D 自定义相机道具</h3>
+              <p class="small muted">最多 8 台，仅存在于本机 3D 视口：可在视口内拖拽摆放，或选中后微调数值并切换 POV。</p>
+              <div class="custom-cam-add-row">
+                <input id="custom3dCamNameInput" type="text" maxlength="20" placeholder="3D 相机名称（可选）" autocomplete="off" aria-label="新增 3D 相机名称">
+                <button id="addCustom3dCamBtn" type="button" class="secondary small-button">+ 添加 3D 相机</button>
+              </div>
+              <div id="custom3dCamList" class="custom-cam-list"></div>
+              <div id="custom3dCamEditor" class="custom-cam-editor" hidden>
+                <p id="custom3dEditorTitle" class="small muted"></p>
+                <div class="scene-grid">
+                  <label for="custom3dXInput">X mm<input id="custom3dXInput" type="number" min="-355" max="355" step="1" value="-240" autocomplete="off"></label>
+                  <label for="custom3dYInput">Y mm<input id="custom3dYInput" type="number" min="45" max="555" step="1" value="140" autocomplete="off"></label>
+                  <label for="custom3dHeightInput">高度 mm<input id="custom3dHeightInput" type="number" min="180" max="800" step="1" value="420" autocomplete="off"></label>
+                  <label for="custom3dYawInput">Yaw °<input id="custom3dYawInput" type="number" min="-180" max="180" step="1" value="35" autocomplete="off"></label>
+                  <label for="custom3dPitchInput">Pitch °<input id="custom3dPitchInput" type="number" min="-90" max="0" step="1" value="-45" autocomplete="off"></label>
+                </div>
+                <label class="toolbar-check"><input id="custom3dFrustumToggle" type="checkbox">显示视锥与台面投影框</label>
+              </div>
+            </div>
+
+            <details id="uvcDrawer" class="fold-block">
+              <summary>UVC 实时相机（主双摄固定常驻 · 可扩展机位）</summary>
+              <p class="small muted">实时相机区常驻在左侧 3D 视口旁。「200W 顶视」与「100W 腕部」主双摄固定常驻、不可删除，可随时开启或停止预览；可通过上方「+ 添加摄像头」增加扩展 UVC 机位，只有扩展卡带「删除」按钮，「恢复默认」会清空扩展卡并重置主双摄。未指定设备时，后开启的一路会自动避开其他通道已占用的摄像头。仅在点击开启或刷新设备时调用本机浏览器接口，绝不写入串口，也不影响机械臂安全控制。</p>
+              <div class="button-row">
+                <button id="uvcDrawerOpenDockBtn" type="button" class="secondary small-button">展开左侧相机区</button>
+              </div>
+            </details>
+          </section>
+
+          <section id="panelLog" class="panel event-panel tab-panel" aria-labelledby="eventTitle" role="tabpanel" hidden>
+            <div class="panel-title"><h2 id="eventTitle">最近操作</h2><button id="clearEventsBtn" type="button" class="secondary small-button">清空页面记录</button></div>
+            <ol id="eventLog" class="event-log" aria-live="polite"><li class="muted">页面已打开，尚未请求连接。</li></ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

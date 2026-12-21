@@ -1,0 +1,3 @@
+# Windows x64 candidate versions; validate on the customer's actual Win11 host.
+pyserial==3.5
+PyYAML==6.0.4

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SO-101 双臂控制台 </title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --ink: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --warn-bg: #fff8c5;
+    --warn-line: #d4a72c;
+    --danger-bg: #ffebe9;
+    --danger-line: #cf222e;
+    --good-bg: #dafbe1;
+    --good-line: #1a7f37;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 18px 56px;
+    background: var(--bg); color: var(--ink);
+    font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, -apple-system, sans-serif;
+    line-height: 1.65;
+  }
+  main { max-width: 920px; margin: 0 auto; display: grid; gap: 18px; }
+  header, section {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 20px 24px;
+  }
+  h1 { margin: 0 0 8px; font-size: 24px; }
+  h2 { margin: 0 0 12px; font-size: 18px; color: var(--accent); border-bottom: 1px solid #eaeef2; padding-bottom: 6px; }
+  h3 { margin: 14px 0 6px; font-size: 15px; }
+  p, li { margin: 6px 0; font-size: 14.5px; }
+  code {
+    background: #eff2f5; padding: 2px 6px; border-radius: 5px;
+    font-family: Consolas, ui-monospace, monospace; font-size: 13px;
+  }
+  .banner {
+    border-radius: 8px; padding: 12px 14px; margin: 10px 0; font-size: 14px;
+    border: 1px solid var(--line);
+  }
+  .warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .danger { background: var(--danger-bg); border-color: var(--danger-line); }
+  .good { background: var(--good-bg); border-color: var(--good-line); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13.5px; }
+  th, td { border: 1px solid var(--line); padding: 9px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f5f7; font-weight: 600; }
+  ol, ul { padding-left: 22px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>SO-101 双臂数字孪生控制台 · 客户操作说明</h1>
+    <p style="color:var(--muted);margin:0;">适用于 Windows 11 本机免密运行（7.4V 手柄主臂只读 + 12V 夹爪从臂安全控制 + 1:1 实景双摄工作台）</p>
+  </header>
+
+  <section>
+    <h2>一、日常一键启动步骤（最重要）</h2>
+    <ol>
+      <li><strong>接好电源与 USB 线</strong>：12V 电源接好 <strong>夹爪从臂</strong>，两条机械臂的 USB 串口线和摄像头接稳电脑；关闭卖家调试软件或其他串口助手。</li>
+      <li><strong>双击桌面快捷方式</strong>：打开桌面上的 <code>SO-101 数字孪生控制台</code>。</li>
+      <li><strong>保持弹出的黑色终端窗口不要关闭！</strong> 它就是本地控制后台服务，最小化到任务栏即可；页面默认打开在 <code>http://127.0.0.1:8765</code>。</li>
+      <li><strong>网页已开但想重新打开页面？</strong> 直接再次双击桌面快捷方式，现在会自动为你打开浏览器中的控制台页面，不会报错。</li>
+    </ol>
+    <div class="banner warn">
+      <strong>为什么不能关掉黑色窗口？</strong> 网页界面通过本地后台程序读取机械臂和发安全心跳。一旦关闭黑色控制台窗口，网页会在 1 秒内弹出红色“服务通信中断”并锁定动作保护。
+    </div>
+  </section>
+
+  <section>
+    <h2>二、网页端为什么显示“连接断了”？怎么恢复和避免</h2>
+    <p>如果网页上出现红色提示 <strong>“服务通信中断…”</strong> 或状态变成 <strong>“服务未连接 / 未连接”</strong>，通常只有下面 4 种原因：</p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:24%">网页现象</th>
+          <th style="width:26%">常见原因</th>
+          <th style="width:26%">现场怎么恢复</th>
+          <th style="width:24%">以后怎么避免</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>红色提示 <strong>“服务通信中断”</strong>，右上显示 <code>服务未连接</code></td>
+          <td>桌面快捷方式启动的<strong>黑色后台窗口被关掉了</strong>，或服务未启动</td>
+          <td>重新双击桌面 <code>SO-101 数字孪生控制台</code>，待页面打开后点 <code>连接从臂</code> 与 <code>只读挂载主臂</code></td>
+          <td>后台黑色窗口<strong>只最小化，不要点 × 关闭</strong></td>
+        </tr>
+        <tr>
+          <td>合盖/锁屏/休眠回来后提示断开</td>
+          <td>Windows 睡眠期间暂停了后台服务与 USB 供电</td>
+          <td>等待 1～2 秒看是否自动恢复；若未恢复按 <code>F5</code> 刷新页面并重新连接串口</td>
+          <td>在 Windows 电源设置中关闭“插电时自动睡眠”和 USB 选择性暂停</td>
+        </tr>
+        <tr>
+          <td>显示 <code>未连接</code> 或报错 <strong>“串口读回失败”</strong></td>
+          <td>USB 线松动，或<strong>无源 USB 扩展坞同时带双臂+双摄造成供电瞬断</strong></td>
+          <td>检查 12V 电源与 USB 插头并重插，点网页 <code>刷新串口</code> 后重新连接</td>
+          <td>两条串口线尽量<strong>直插笔记本不同 USB 口</strong>，或改用带独立电源的扩展坞</td>
+        </tr>
+        <tr>
+          <td>点连接报端口被占用 / 无法打开</td>
+          <td>卖家调试工具、串口助手或其他程序占住了 COM 口</td>
+          <td>关闭卖家调试软件等串口工具后，在网页点 <code>刷新串口</code> 重新连接</td>
+          <td>使用本控制台期间勿同时开启其他串口助手</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="banner good">
+      <strong>注：</strong> 刚打开程序时徽章显示 <code>未连接</code> / <code>主臂未挂载</code> 是<strong>出厂安全默认状态</strong>（启动不自动上力矩），并不代表故障；点一次连接即可实时读回。
+    </div>
+  </section>
+
+  <section>
+    <h2>三、网页标准连接与操作顺序</h2>
+    <p><strong>不必只用预设。</strong> 在「滑块与预设」拖六轴滑块先看 3D 虚影，确认活动空间并启用动作后，点 <code>软启动移动到目标</code>。也可点底部各轴 <code>−1° / +1°</code> 微调、先看预设再点 <code>软启动移动到预设</code>，或在「串口与双臂」开手柄跟随。「录制与回放」支持卸力并托住从臂后手动拖动录制，也可边跟边录。</p>
+    <p>内置预设按本机安全限位适配，张爪和合爪使用本机夹爪相应范围端点；每次先看虚影。自定义预设或手动目标超限会拒绝，请修改目标或重新保存预设，不要扩大限位。</p>
+    <ol>
+      <li><strong>连接 12V 从臂（带夹爪）</strong>：确认选对从臂 COM 口后点击 <code>连接从臂</code>。此时力矩仍关闭，网页只读显示六轴角度，3D 从臂实时跟随。</li>
+      <li><strong>只读挂载 7.4V 主臂（带握手与扳机）</strong>：点击 <code>只读挂载主臂</code>。主臂永久只读不写指令，手柄移动时左侧 3D 主臂会实时同步。</li>
+      <li><strong>开启实拍双摄（可选）</strong>：在右侧“实拍双摄”面板分别开启顶视/腕部摄像头，浏览器询问权限时点 <code>允许</code>。</li>
+      <li><strong>主从跟随控制</strong>：确认桌面净空 -> 扶稳主臂 -> 勾选安全确认并点 <code>启用动作</code> -> 开启 <code>主从安全跟随</code>（以当前姿态相对偏移为锚点，不突然跳变；默认 15°/s 限速 + 3 秒缓入）。</li>
+      <li><strong>结束归位与卸力</strong>：先关闭跟随 -> 点 <code>退出动作并卸力</code> -> <strong>用手托住机械臂</strong>防止无力矩下坠。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>四、录制、离线 3D 预览与回放</h2>
+    <ul>
+      <li><strong>只读拖动录制</strong>：在从臂未使能（力矩关闭）状态下，填写动作名 -> 点 <code>开始只读录制</code> -> 用手轻缓拖动从臂 -> 点 <code>结束并保存</code>。</li>
+      <li><strong>边跟边录</strong>：开启主从安全跟随后勾选 <code>主从边跟边录</code>，关闭跟随时自动存为可回放动作。</li>
+      <li><strong>离线 3D 预览</strong>：选择动作点 <code>离线 3D 预览</code>，只在 3D 画面里演示，不会驱动真实机械臂。</li>
+      <li><strong>实体回放一次</strong>：启用动作后点 <code>回放一次</code>，程序会自动按限速从当前实时位置平滑缓入首帧，不循环。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>五、紧急制动与硬件安全提醒</h2>
+    <div class="banner danger">
+      <ul>
+        <li>遇到任何异常，立即按键盘 <strong><code>Esc</code></strong> 键或点击网页红色 <strong><code>紧急卸力</code></strong> 按钮。</li>
+        <li>软件急停通过 USB 串口发出；若遇到 USB 断线或极端卡顿，请<strong>直接拔掉 12V 从臂电源</strong>，并提前用手托住机械臂避免砸伤桌面。</li>
+        <li>请勿随意修改 <code>config.yaml</code> 中已实测写入的六轴 <code>soft_limits</code> 软限位与 USB 序列号绑定。</li>
+      </ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>

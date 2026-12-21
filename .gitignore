@@ -1,0 +1,14 @@
+/.venv/
+/data/
+/calibration/
+/calibration*.json
+/calibration*.yaml
+/calibration*.yml
+/config.yaml
+/snapshots/
+/console.log
+__pycache__/
+*.py[cod]
+/.env
+/.env.*
+!/.env.example

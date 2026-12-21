@@ -1,0 +1,45 @@
+# SO-101 Windows 11 单臂客户端。所有路径相对本文件，也可使用绝对路径。
+# 缺少本地校准文件仍可只读验机、查看寄存器、导出快照和录制。
+serial:
+  backend: pyserial
+  follower_port: auto
+  follower_usb_serial: null
+  baudrate: 1000000
+  expected_ids: [1, 2, 3, 4, 5, 6]
+  # 可选的 7.4V 主臂（Leader）只读挂载。必须明确指定 COM 或 USB 序列号；
+  # 两者都为空时，页面会要求手动选择主臂 COM，本包绝不盲扫串口。
+  leader_port: null
+  leader_usb_serial: null
+  leader_expected_ids: [1, 2, 3, 4, 5, 6]
+  timeout_s: 0.12
+  write_timeout_s: 0.12
+  dtr: false
+  rts: false
+
+calibration:
+  follower_file: null
+  policy: existing_read_only
+
+runtime:
+  host: 127.0.0.1
+  port: 8765
+  auto_connect: false
+  auto_reconnect: false
+
+motion:
+  max_velocity_deg_s: 15
+  max_acceleration_deg_s2: 30
+  soft_start_s: 3
+  min_segment_s: 0.35
+  update_hz: 20
+  heartbeat_timeout_s: 1.0
+  feedback_timeout_s: 0.6
+  max_tracking_error_deg: 8
+  # 仅作用于 12V 从臂跟随：死区 raw 与一阶平滑（0 表示不启用）。
+  # 7.4V 主臂始终只读，不会被写入，也不经过这两个滤波。
+  follow_deadband_raw: 0
+  follow_smoothing: 0.0
+  # 运动前提供已确认的软件限位（按编码器 raw，不是角度）；不要猜测。
+  # 无校准文件时可填写六关节映射，例如 shoulder_pan: [已确认下限, 已确认上限]。
+  # 只读快照中的 0..4095 EEPROM 全量范围不自动视为机械结构安全范围。
+  soft_limits: null
