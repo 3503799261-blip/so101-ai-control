@@ -1,8 +1,8 @@
 """SO-101 single-arm local console, derived from mint_follower_demo.
 
 This release retains local HTTP/static UI, six-channel observation and action
-record/playback. No ROS, model, camera, calibration maintenance or login flow is
-loaded. Connecting is read-only. Motion needs a separate explicit arm operation.
+record/playback and optional text-based pose planning. Connecting is read-only.
+Motion needs a separate explicit arm operation.
 The emergency release is software over the same USB link, not a hardware E-stop.
 """
 
@@ -30,6 +30,7 @@ import urllib.request
 import uuid
 import webbrowser
 
+from ai_control import MAX_COMMAND_LENGTH, deepseek_intent, joint_changes
 from so101_serial import (
     JOINT_NAMES, RESOLUTION, SafetyError, SerialError, SerialHandleLost, calibration_path,
     discover_ports, expected_ids, expected_leader_ids,
@@ -423,6 +424,9 @@ class Runtime:
         self.last_product_summary = None
         self.camera = CameraService()
         self._presets = self._load_presets()
+        self._ai_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+        self._ai_request_lock = threading.Lock()
+        self._ai_plan = None
         self.last_unload_verified = None
         self.last_unload_error = ""
         self._last_heartbeat = 0.0
@@ -588,6 +592,7 @@ class Runtime:
                 "teleop": self._teleop_status(),
                 "camera": self.camera.status(),
                 "product": self._product_status(),
+                "ai": {"configured": bool(self._ai_key)},
                 "presets": self.list_presets(),
             }
 
@@ -733,6 +738,7 @@ class Runtime:
 
     def _release(self):
         """Only called by an explicit release or after this process owned torque."""
+        self._ai_plan = None
         self.armed = False
         self.owner = ""
         self.last_unload_verified = False
@@ -1319,6 +1325,130 @@ class Runtime:
             self._validate_target(target)
             self._begin_segment(target, self.settings["soft_start_s"])
             return self.status()
+
+    def configure_ai_key(self, value):
+        if not isinstance(value, str) or not re.fullmatch(r"[!-~]{1,256}", value.strip()):
+            raise ValueError("请输入有效的 DeepSeek API 密钥。")
+        with self.lock:
+            self._ai_key = value.strip()
+        return {"configured": True}
+
+    def _require_ai_idle(self, client_id):
+        if not self.connected or self.bus is None:
+            raise SafetyError("请先连接从臂，以便读取当前姿态。")
+        if self.estop_latched or self.emergency_event.is_set():
+            raise SafetyError("紧急卸力已锁存，请先检查现场。")
+        if self.armed:
+            self._require_owner(client_id)
+        if (self.teleop_follow or self._active_segment or self._queue or self._recording
+                or self._playback["active"] or self._playback["paused"]):
+            raise SafetyError("请等当前动作完成，并结束跟随、录制或回放后再规划。")
+
+    def _ai_pose(self, intent, presets, current):
+        kind = intent.get("type")
+        if kind == "preset" and set(intent) == {"type", "id"}:
+            preset = next((row for row in presets if row["id"] == intent["id"]), None)
+            if preset is not None:
+                return self._validate_target(preset["raw"]), f"移动到「{preset['name']}」"
+        if kind == "joints":
+            changes = joint_changes(intent, JOINT_NAMES)
+            target = list(current)
+            for index, name in enumerate(JOINT_NAMES):
+                if name not in changes:
+                    continue
+                mode, degrees = changes[name]
+                if mode == "relative":
+                    target[index] += round(degrees * TICKS_PER_DEG)
+                elif mode == "absolute":
+                    target[index] = round(degrees * TICKS_PER_DEG)
+                else:
+                    limit = self.limits["joints"][index]
+                    target[index] = limit["max" if mode == "open" else "min"]
+            label = "调整关节姿态"
+            if changes == {"gripper": ("open", None)}:
+                label = "张开夹爪"
+            elif changes == {"gripper": ("close", None)}:
+                label = "合拢夹爪"
+            return self._validate_target(target), label
+        raise ValueError("这条指令还无法生成目标。可指定已有预设、夹爪开合，或明确给出关节的编码器角度变化。")
+
+    def plan_ai_pose(self, command, client_id):
+        client_id = self._client(client_id)
+        if not isinstance(command, str) or not 1 <= len(command.strip()) <= MAX_COMMAND_LENGTH:
+            raise ValueError(f"请输入 1～{MAX_COMMAND_LENGTH} 字的目标姿态。")
+        if not self._ai_request_lock.acquire(blocking=False):
+            raise SafetyError("正在生成动作，请等待当前请求完成。")
+        try:
+            with self.lock:
+                self._ai_plan = None
+                key = self._ai_key
+                if not key:
+                    raise ValueError("请先在 AI 控制区设置 DeepSeek API 密钥。")
+                self._require_ai_idle(client_id)
+                bus = self.bus
+                snapshot = self._observe()
+                fingerprint = hardware_fingerprint(snapshot)
+                current = self._validate_target([motor["raw"] for motor in snapshot["motors"]])
+                presets = [row for row in self.list_presets()
+                           if row["id"] not in ("builtin_grip_open", "builtin_grip_close")]
+                context = {
+                    "joints": [
+                        {
+                            "name": limit["name"], "encoder_deg": round(raw / TICKS_PER_DEG, 2),
+                            "min_deg": round(limit["min"] / TICKS_PER_DEG, 2),
+                            "max_deg": round(limit["max"] / TICKS_PER_DEG, 2),
+                        }
+                        for raw, limit in zip(current, self.limits["joints"])
+                    ],
+                    "presets": [{"id": row["id"], "name": row["name"]} for row in presets],
+                }
+            # External inference must not hold the serial lock or delay emergency release.
+            intent = deepseek_intent(key, command.strip(), context)
+            with self.lock:
+                self._require_ai_idle(client_id)
+                if self.bus is not bus:
+                    raise SafetyError("从臂连接已变化，请重新生成动作。")
+                snapshot = self._observe()
+                fresh = self._validate_target([motor["raw"] for motor in snapshot["motors"]])
+                if hardware_fingerprint(snapshot) != fingerprint or any(
+                    abs(a - b) > TICKS_PER_DEG for a, b in zip(current, fresh)
+                ):
+                    raise SafetyError("从臂状态已变化，请重新生成动作。")
+                allowed_ids = {row["id"] for row in presets}
+                live_presets = [row for row in self.list_presets() if row["id"] in allowed_ids]
+                target, label = self._ai_pose(intent, live_presets, fresh)
+                if target == fresh:
+                    raise ValueError("从臂已经处于目标姿态。")
+                plan_id = secrets.token_urlsafe(24)
+                self._ai_plan = {
+                    "id": plan_id, "client_id": client_id, "bus": bus, "fingerprint": fingerprint,
+                    "start": fresh, "target": target,
+                }
+                return {"id": plan_id, "label": label, "start": fresh, "target": target}
+        finally:
+            self._ai_request_lock.release()
+
+    def execute_ai_pose(self, plan_id, client_id):
+        with self.lock:
+            self._require_owner(client_id)
+            self._require_ai_idle(client_id)
+            plan = self._ai_plan
+            if (not plan or plan["id"] != plan_id or plan["client_id"] != client_id
+                    or plan["bus"] is not self.bus):
+                raise SafetyError("这张动作按钮已失效，请重新生成。")
+            snapshot = self._observe()
+            current = self._validate_target([motor["raw"] for motor in snapshot["motors"]])
+            if hardware_fingerprint(snapshot) != plan["fingerprint"] or any(
+                abs(a - b) > TICKS_PER_DEG for a, b in zip(plan["start"], current)
+            ):
+                self._ai_plan = None
+                raise SafetyError("从臂已离开规划起点，请重新生成动作。")
+            positions = [goal if goal != start else now
+                         for start, goal, now in zip(plan["start"], plan["target"], current)]
+            target = self._validate_target(positions)
+            self._begin_segment(target, self.settings["soft_start_s"], start=current)
+            self._ai_plan = None
+            return {"accepted": True}
 
     def jog(self, joint, delta_deg, client_id=""):
         with self.lock:
@@ -2030,6 +2160,9 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/reset-estop": runtime.reset_estop,
                 "/api/heartbeat": lambda: runtime.heartbeat(body.get("client_id", "")),
                 "/api/target": lambda: runtime.set_target(body.get("positions"), body.get("client_id", "")),
+                "/api/ai/key": lambda: runtime.configure_ai_key(body.get("key")),
+                "/api/ai/plan": lambda: runtime.plan_ai_pose(body.get("command"), body.get("client_id", "")),
+                "/api/ai/execute": lambda: runtime.execute_ai_pose(body.get("plan_id"), body.get("client_id", "")),
                 "/api/jog": lambda: runtime.jog(body.get("joint"), body.get("delta_deg"), body.get("client_id", "")),
                 "/api/record/start": lambda: runtime.start_recording(body.get("name", "")),
                 "/api/record/stop": runtime.stop_recording,
