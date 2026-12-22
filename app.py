@@ -2064,6 +2064,29 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self._write_body(raw)
 
+    def _serve_asset(self, path, *, public=False):
+        try:
+            raw, mime = static_resource(path)
+        except FileNotFoundError:
+            self._send({"ok": False, "error": "not found"}, 404)
+            return
+        except PermissionError as exc:
+            self._send({"ok": False, "error": str(exc)}, 403)
+            return
+        if public and mime.startswith("text/html"):
+            raw = raw.replace(b"<body>", b"<body data-public-view>", 1)
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        if public:
+            self.send_header("Permissions-Policy", "camera=(), microphone=()")
+        self._write_connection_headers()
+        self.end_headers()
+        self._write_body(raw)
+
     def _same_origin(self, write=False):
         port = self.server.server_address[1]
         allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -2113,25 +2136,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._write_connection_headers()
                 self.end_headers()
             elif not path.startswith("/api/"):
-                # Local 3D twin assets and the original page files share one
-                # hardened reader: traversal, hidden files, symlinks and
-                # non-whitelisted extensions are refused.
-                try:
-                    raw, mime = static_resource(path)
-                except FileNotFoundError:
-                    self._send({"ok": False, "error": "not found"}, 404)
-                except PermissionError as exc:
-                    self._send({"ok": False, "error": str(exc)}, 403)
-                else:
-                    self.send_response(200)
-                    self.send_header("Content-Type", mime)
-                    self.send_header("Content-Length", str(len(raw)))
-                    self.send_header("Cache-Control", "no-store")
-                    self.send_header("X-Content-Type-Options", "nosniff")
-                    self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
-                    self._write_connection_headers()
-                    self.end_headers()
-                    self._write_body(raw)
+                self._serve_asset(path)
             else:
                 self._send({"ok": False, "error": "not found"}, 404)
         except PermissionError as exc:
@@ -2237,11 +2242,48 @@ def make_server(runtime, port=0):
     return ConsoleServer(runtime, port)
 
 
+class PublicViewHandler(Handler):
+    """Serve original workbench assets without constructing a hardware runtime."""
+
+    assets = re.compile(
+        r"/(?:|index\.html|app\.js|style\.css|static/(?:so101_viewer\.js|"
+        r"vendor/[\w.-]+\.js|meshes/[\w.-]+\.stl))", re.ASCII
+    )
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if not self.assets.fullmatch(path):
+            self._send({"ok": False, "error": "公开入口仅提供数字孪生界面。"}, 404)
+            return
+        self._serve_asset(path, public=True)
+
+    do_HEAD = do_GET
+
+    def do_POST(self):
+        self.close_connection = True
+        self._send({"ok": False, "error": "请通过本机控制台操作设备。"}, 405)
+
+
+def serve_public_view(port):
+    with ThreadingHTTPServer(("127.0.0.1", port), PublicViewHandler) as server:
+        print(f"SO-101 公开浏览入口：http://127.0.0.1:{server.server_port}", flush=True)
+        try:
+            server.serve_forever(poll_interval=0.2)
+        except KeyboardInterrupt:
+            pass
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="SO-101 Windows 单臂本机控制台")
     parser.add_argument("--config", default=str(ROOT / "config.yaml"))
     parser.add_argument("--open-browser", action="store_true")
+    parser.add_argument("--public-view-port", type=int, help="在独立回环端口提供公开浏览页面")
     args = parser.parse_args(argv)
+    if args.public_view_port is not None:
+        if not 1 <= args.public_view_port <= 65535:
+            parser.error("浏览端口必须为 1 到 65535")
+        return serve_public_view(args.public_view_port)
     runtime = Runtime(args.config)
     port = int(runtime.config["runtime"].get("port", 8765))
     server = None

@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="light">
   <title>SO-101 控制台</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/static/so101_viewer.js"></script>
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./static/so101_viewer.js"></script>
+  <script src="./app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -23,6 +23,7 @@
 
   <main class="shell">
     <div class="notice-stack">
+      <p id="publicViewNotice" class="alert" hidden>公开浏览 · 可查看双臂数字孪生、切换视角和调整 3D 工位。串口、实时摄像头和机械臂动作由操作者在本机控制台使用。</p>
       <noscript><div class="alert danger">请在本机浏览器启用 JavaScript。没有页面控制时不要进入动作模式。</div></noscript>
       <div id="connectionError" class="alert danger" role="alert" hidden></div>
       <div id="unloadFeedback" class="alert warning" role="status" hidden></div>
@@ -186,7 +187,7 @@
                 <p id="aiPlanChanges" class="small"></p>
                 <button id="aiExecuteBtn" type="button" disabled>执行动作</button>
               </div>
-              <details class="fold-block">
+              <details id="aiKeySettings" class="fold-block">
                 <summary>DeepSeek 设置</summary>
                 <p class="small muted">指令、关节角度和预设名称会发送给 DeepSeek。页面填写的密钥保存在本次控制台进程内。</p>
                 <form id="aiKeyForm" class="record-row">

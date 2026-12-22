@@ -12,6 +12,7 @@
   const LAYOUT_BUTTONS = [["layoutSideBySideBtn", "side_by_side"], ["layoutOverlayBtn", "overlay"]];
   const PROP_BUTTONS = [["selectPropOverheadBtn", "overhead"], ["selectPropMatABtn", "matA"], ["selectPropMatBBtn", "matB"]];
   const $ = (id) => document.getElementById(id);
+  const publicView = document.body.hasAttribute("data-public-view");
 
   // 兼容防护：Node VM 测试夹具没有 classList / localStorage / navigator，这里统一做存在性判断。
   function toggleClass(node, name, on) {
@@ -89,6 +90,7 @@
   }
 
   async function request(path, body, options = {}) {
+    if (publicView) throw new Error("设备操作请使用本机控制台。");
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), options.timeout || 6000);
     const headers = {};
@@ -101,7 +103,7 @@
     }
     if (options.keepalive) init.keepalive = true;
     try {
-      const response = await fetch(path, init);
+      const response = await fetch("." + path, init);
       let result;
       try { result = await response.json(); }
       catch (_) { throw new Error("服务没有返回有效状态，请检查控制台窗口。"); }
@@ -229,7 +231,7 @@
     if (!state.viewerBound && viewer()) bindViewer(0);
     const limits = softLimits();
     const leader = leaderRaw6();
-    const sourceLabel = !state.online
+    const sourceLabel = publicView ? "公开浏览（待机参考姿态）" : !state.online
       ? "服务未连接（待机参考姿态）"
       : state.server.connected
         ? "12V 从臂编码器读回"
@@ -2195,6 +2197,14 @@
     $("unloadFeedback").title = isGoodUnloadToast ? "点击收起提示（3.5 秒自动消失）" : "";
     $("unloadFeedback").textContent = s.last_unload_verified === true ? (connected ? "最近一次卸力已逐轴回读确认：六轴力矩均为 0。请继续支撑机械臂。（点击可收起）" : "上次卸力曾逐轴回读确认，但当前未连接，无法确认实时力矩状态。") : s.last_unload_error || "尚未确认六轴全部卸力；请在现场核对状态，必要时直接断电。";
     if (state.online && s.error) showError(String(s.error));
+    if (publicView) {
+      $("connectionBadge").textContent = "公开浏览";
+      $("motionBadge").textContent = "只读";
+      $("aiPlanStatus").textContent = "文字控制在操作者的本机控制台使用。";
+      for (const id of ["panelSerial", "panelControl", "panelRecord"]) {
+        $(id).querySelectorAll("button, input, select, textarea").forEach(control => { control.disabled = true; });
+      }
+    }
     syncViewer();
     // Emergency release is deliberately never disabled or hidden by normal request state.
   }
@@ -2440,7 +2450,8 @@
   loadScene();
   loadCameras();
   buildJoints();
-  initCameras();
+  if (publicView) setCameraDockOpen(false, false);
+  else initCameras();
   syncSceneInputs();
   renderCustom3dCameras();
   bindViewer(0);
@@ -2706,11 +2717,16 @@
     }
   });
   $("clearEventsBtn").addEventListener("click", () => $("eventLog").replaceChildren());
-  window.addEventListener("blur", () => loseForeground("控制页离开前台"));
-  document.addEventListener("visibilitychange", () => { if (document.hidden) loseForeground("控制页已隐藏"); });
-  window.addEventListener("pagehide", () => { stopAllCameras(true); loseForeground("控制页正在关闭"); });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); void emergency("按下 Esc"); } });
-  void poll().then(() => Promise.all([ports(), recordings()]));
-  setInterval(poll, 500);
-  setInterval(heartbeat, 250);
+  if (publicView) {
+    $("publicViewNotice").hidden = false;
+    render();
+  } else {
+    window.addEventListener("blur", () => loseForeground("控制页离开前台"));
+    document.addEventListener("visibilitychange", () => { if (document.hidden) loseForeground("控制页已隐藏"); });
+    window.addEventListener("pagehide", () => { stopAllCameras(true); loseForeground("控制页正在关闭"); });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); void emergency("按下 Esc"); } });
+    void poll().then(() => Promise.all([ports(), recordings()]));
+    setInterval(poll, 500);
+    setInterval(heartbeat, 250);
+  }
 })();

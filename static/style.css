@@ -158,6 +158,10 @@ select { min-width: 190px; }
 .alert button { margin: 8px 0 0 12px; }
 [hidden] { display: none !important; }
 
+[data-public-view] :is(#estopBtn, #cameraDockToggleBtn, #cameraDock, #uvcDrawer, #aiKeySettings, #panelSerial .local-label) {
+  display: none !important;
+}
+
 .section-divider { border-top: 1px solid var(--line); margin: 18px 0; }
 .result-path { font-size: 13px; overflow-wrap: anywhere; color: #236746; margin: 6px 0 0; }
 

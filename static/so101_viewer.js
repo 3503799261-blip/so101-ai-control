@@ -112,7 +112,7 @@ const MESH_NAMES = [
   "wrist_roll_follower_so101_v1", "moving_jaw_so101_v1",
   "wrist_roll_leader_so101_v1", "leader_handle_so101_v1", "leader_trigger_so101_v1",
 ];
-const MESH_BASE_URL = "/static/meshes/";
+const MESH_BASE_URL = new URL("./meshes/", import.meta.url).href;
 // 并排待机时两台底座中心距 400mm：7.4V 主臂在 +Z（屏幕左侧），12V 从臂在 -Z（屏幕右侧）。
 const DUAL_HALF_GAP_M = 0.20;
 
