@@ -1,8 +1,7 @@
 // SO-101 本地化 WebGL 3D 数字孪生引擎（Track B）。
 //
 // 约束：
-//   * 只从本地 /static/vendor 与 /static/meshes 取资源，零外网 CDN，零构建步骤。
-//   * 原生 ES Module；本文件由 /static/so101_viewer.js 提供，因此 ./vendor/* 解析到 /static/vendor/*。
+//   * 从当前控制台加载随仓库提供的网格与前端库，零外网 CDN，零构建步骤。
 //   * 运动学树逐值抄自 workspaces/so101_ws/src/so101_mujoco/models/so101.xml（Z-up，米制）。
 //   * 本模块只读编码器 raw 计数并做 3D 预览，不写串口、不发任何网络请求。
 //
@@ -112,7 +111,7 @@ const MESH_NAMES = [
   "wrist_roll_follower_so101_v1", "moving_jaw_so101_v1",
   "wrist_roll_leader_so101_v1", "leader_handle_so101_v1", "leader_trigger_so101_v1",
 ];
-const MESH_BASE_URL = "/static/meshes/";
+const MESH_BASE_URL = new URL("./meshes/", import.meta.url).href;
 // 并排待机时两台底座中心距 400mm：7.4V 主臂在 +Z（屏幕左侧），12V 从臂在 -Z（屏幕右侧）。
 const DUAL_HALF_GAP_M = 0.20;
 

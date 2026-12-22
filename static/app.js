@@ -101,7 +101,7 @@
     }
     if (options.keepalive) init.keepalive = true;
     try {
-      const response = await fetch(path, init);
+      const response = await fetch("." + path, init);
       let result;
       try { result = await response.json(); }
       catch (_) { throw new Error("服务没有返回有效状态，请检查控制台窗口。"); }
@@ -232,7 +232,7 @@
     const sourceLabel = !state.online
       ? "服务未连接（待机参考姿态）"
       : state.server.connected
-        ? "12V 从臂编码器读回"
+        ? (state.server.hosted ? "虚拟从臂编码器读数" : "12V 从臂编码器读回")
         : leader !== null
           ? "7.4V 主臂只读姿态"
           : "待机参考姿态（未连接硬件）";
@@ -1981,6 +1981,17 @@
   function render() {
     const s = state.server;
     const connected = state.online && !!s.connected;
+    if (s.hosted && $("demoNotice").hidden) {
+      toggleClass(document.body, "cloud-demo", true);
+      $("demoNotice").hidden = false;
+      $("demoSerialNotice").hidden = false;
+      $("demoRecordNotice").hidden = false;
+      setAttr($("panelSerial"), "aria-labelledby", "demoSerialTitle");
+      setAttr($("panelRecord"), "aria-labelledby", "demoRecordTitle");
+      $("armConfirmLabel").textContent = "我已检查预览，可以启用仿真动作";
+      $("controlGuide").textContent = "可输入文字、调六轴滑块、点底部 ±1° 或选择预设。";
+      $("aiPlanStatus").textContent = "仿真使用本地指令解析，例如「让夹爪张开一点」「移动到前探观察」。";
+    }
     const rec = recordingState();
     const play = playbackState();
     const limits = limitsState();
@@ -1992,7 +2003,7 @@
     const leaderMotors = Array.isArray(leader.motors) ? leader.motors : [];
     const readError = connected && s.mode === "read_error";
     $("connectionBadge").textContent = state.online
-      ? (connected ? (readError ? "串口读回抖动 " + (s.port || "") : "已连接 " + (s.port || "")) : "未连接")
+      ? (s.hosted ? "云端仿真" : connected ? (readError ? "串口读回抖动 " + (s.port || "") : "已连接 " + (s.port || "")) : "未连接")
       : "服务未连接";
     $("connectionBadge").className = "badge" + (connected ? (readError ? " danger" : " good") : "");
     $("leaderBadge").textContent = leader.connected
