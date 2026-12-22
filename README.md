@@ -48,6 +48,10 @@ if (-not (Test-Path -LiteralPath 'config.yaml')) {
 
 从臂的夹爪开合、预设与关节目标使用同一条本地执行链路。工作台的 3D 视图用于显示，软限位约束关节范围，实机路径仍需现场检查空间。
 
+## 1Panel 演示
+
+数字孪生界面可以通过 Docker 在服务器部署。演示使用虚拟从臂和本地指令解析。部署路径、代理和验证步骤见 [1Panel 部署指南](deploy/README.md)。
+
 ## 代码和演进
 
 ```powershell

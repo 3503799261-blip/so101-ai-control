@@ -1,0 +1,9 @@
+*
+!app.py
+!ai_control.py
+!cloud_demo.py
+!so101_serial.py
+!static/
+!static/**
+!deploy/
+!deploy/Dockerfile
