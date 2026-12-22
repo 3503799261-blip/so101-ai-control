@@ -158,10 +158,6 @@ select { min-width: 190px; }
 .alert button { margin: 8px 0 0 12px; }
 [hidden] { display: none !important; }
 
-.cloud-demo [data-local-only],
-.cloud-demo #panelSerial > :not(#demoSerialNotice),
-.cloud-demo #panelRecord > :not(#demoRecordNotice) { display: none; }
-
 .section-divider { border-top: 1px solid var(--line); margin: 18px 0; }
 .result-path { font-size: 13px; overflow-wrap: anywhere; color: #236746; margin: 6px 0 0; }
 

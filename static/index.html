@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="light">
   <title>SO-101 控制台</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./static/so101_viewer.js"></script>
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/static/so101_viewer.js"></script>
+  <script src="/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -23,7 +23,6 @@
 
   <main class="shell">
     <div class="notice-stack">
-      <div id="demoNotice" class="alert" hidden>云端仿真 · 控制台连接虚拟从臂。串口、USB 相机和 DeepSeek 密钥在 Windows 控制台使用。</div>
       <noscript><div class="alert danger">请在本机浏览器启用 JavaScript。没有页面控制时不要进入动作模式。</div></noscript>
       <div id="connectionError" class="alert danger" role="alert" hidden></div>
       <div id="unloadFeedback" class="alert warning" role="status" hidden></div>
@@ -122,7 +121,6 @@
         <div class="tabview">
           <section id="panelSerial" class="panel connection-panel tab-panel" aria-labelledby="connectionTitle" role="tabpanel">
             <div class="panel-title"><div><p class="eyebrow">串口接入</p><h2 id="connectionTitle">12V 从臂与可选 7.4V 主臂</h2></div><span class="local-label">本机免密 · 127.0.0.1</span></div>
-            <div id="demoSerialNotice" hidden><h2 id="demoSerialTitle">虚拟从臂</h2><p>六轴已连接。切换到「动作控制」，输入目标姿态并查看动作预览。</p></div>
             <div class="connection-row">
               <label class="port-label" for="portSelect">12V 从臂串口<select id="portSelect"><option value="auto">自动匹配已配置设备</option></select></label>
               <button id="portsBtn" type="button" class="secondary">刷新 COM</button>
@@ -171,7 +169,7 @@
             <p id="motionSettings" class="muted">默认限速 15°/s、限加速度 30°/s²；首次缓入至少 3 秒。回放会按这些限制重新定时。</p>
             <div id="limitsNotice" class="alert warning">正在检查软件限位。只读验机不要求本地校准；主动动作需要已确认的六轴范围。</div>
             <div class="arm-row">
-              <label class="confirm-label"><input id="armConfirm" type="checkbox"><span id="armConfirmLabel">我已确认现场支撑、活动空间、软件限位和当前位置，可以启用动作</span></label>
+              <label class="confirm-label"><input id="armConfirm" type="checkbox">我已确认现场支撑、活动空间、软件限位和当前位置，可以启用动作</label>
               <button id="armBtn" type="button" disabled>启用动作</button>
             </div>
             <div class="control-block">
@@ -188,7 +186,7 @@
                 <p id="aiPlanChanges" class="small"></p>
                 <button id="aiExecuteBtn" type="button" disabled>执行动作</button>
               </div>
-              <details class="fold-block" data-local-only>
+              <details class="fold-block">
                 <summary>DeepSeek 设置</summary>
                 <p class="small muted">指令、关节角度和预设名称会发送给 DeepSeek。页面填写的密钥保存在本次控制台进程内。</p>
                 <form id="aiKeyForm" class="record-row">
@@ -223,7 +221,7 @@
                 <button id="presetMoveBtn" type="button" disabled>软启动移动到预设</button>
                 <label for="presetSelect">已选预设<select id="presetSelect"><option value="">尚无预设</option></select></label>
               </div>
-              <div class="record-row" data-local-only>
+              <div class="record-row">
                 <label for="presetNameInput">保存当前读数为预设<input id="presetNameInput" type="text" maxlength="40" placeholder="例如：取料位置" autocomplete="off"></label>
                 <button id="savePresetBtn" type="button" class="secondary" disabled>保存预设</button>
                 <button id="deletePresetBtn" type="button" class="secondary" disabled>删除已选自定义预设</button>
@@ -240,7 +238,6 @@
 
           <section id="panelRecord" class="panel tab-panel" aria-labelledby="recordTitle" role="tabpanel" hidden>
             <div class="panel-title"><div><p class="eyebrow">动作管理</p><h2 id="recordTitle">录制、回放与离线轨迹预览</h2></div><span id="recordStatus" class="badge">未录制</span></div>
-            <div id="demoRecordNotice" hidden><h2 id="demoRecordTitle">录制与回放</h2><p>录制、回放和工单从 Windows 控制台管理。</p></div>
             <p class="muted">先确认六轴已经卸力并可靠支撑，再用手引导录制。录制只采集读数；回放需要明确启用动作。</p>
             <div class="record-row">
               <label for="recordName">动作名称<input id="recordName" type="text" maxlength="80" placeholder="例如：取料位置到放料位置" autocomplete="off"></label>

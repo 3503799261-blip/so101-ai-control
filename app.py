@@ -373,7 +373,7 @@ class CameraService:
 
 class Runtime:
     def __init__(self, config_path=None, *, config=None, bus_factory=None,
-                 clock=time.monotonic, start_worker=True, intent_resolver=None):
+                 clock=time.monotonic, start_worker=True):
         self.config = copy.deepcopy(config) if config is not None else load_config(config_path or ROOT / "config.yaml")
         runtime = self.config.get("runtime", {})
         if runtime.get("host", "127.0.0.1") != "127.0.0.1":
@@ -424,8 +424,7 @@ class Runtime:
         self.last_product_summary = None
         self.camera = CameraService()
         self._presets = self._load_presets()
-        self._intent_resolver = intent_resolver
-        self._ai_key = "" if intent_resolver else os.environ.get("DEEPSEEK_API_KEY", "").strip()
+        self._ai_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
         self._ai_request_lock = threading.Lock()
         self._ai_plan = None
         self.last_unload_verified = None
@@ -593,7 +592,7 @@ class Runtime:
                 "teleop": self._teleop_status(),
                 "camera": self.camera.status(),
                 "product": self._product_status(),
-                "ai": {"configured": bool(self._ai_key or self._intent_resolver), "automatic_steps": True},
+                "ai": {"configured": bool(self._ai_key), "automatic_steps": True},
                 "presets": self.list_presets(),
             }
 
@@ -1391,7 +1390,7 @@ class Runtime:
             with self.lock:
                 self._ai_plan = None
                 key = self._ai_key
-                if not (key or self._intent_resolver):
+                if not key:
                     raise ValueError("请先在 AI 控制区设置 DeepSeek API 密钥。")
                 self._require_ai_idle(client_id)
                 bus = self.bus
@@ -1412,10 +1411,7 @@ class Runtime:
                     "presets": [{"id": row["id"], "name": row["name"]} for row in presets],
                 }
             # External inference must not hold the serial lock or delay emergency release.
-            if self._intent_resolver:
-                intent = self._intent_resolver(command.strip(), context)
-            else:
-                intent = deepseek_intent(key, command.strip(), context)
+            intent = deepseek_intent(key, command.strip(), context)
             with self.lock:
                 self._require_ai_idle(client_id)
                 if self.bus is not bus:
@@ -2068,27 +2064,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self._write_body(raw)
 
-    def _browser_origin(self, host):
+    def _same_origin(self, write=False):
         port = self.server.server_address[1]
         allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        host = self.headers.get("Host", "")
         if host not in allowed_hosts:
             raise PermissionError("仅允许本机控制台地址")
-        return "http://" + host
-
-    def _same_origin(self, write=False):
-        allowed_origin = self._browser_origin(self.headers.get("Host", ""))
         origin = self.headers.get("Origin")
-        if origin is not None and origin != allowed_origin:
+        if origin is not None and origin != "http://" + host:
             raise PermissionError("拒绝跨站控制请求")
         if self.headers.get("Sec-Fetch-Site", "") not in ("", "none", "same-origin"):
             raise PermissionError("拒绝跨站请求")
         if write:
             token = self.headers.get("X-SO101-Token", "")
-            if not token.isascii() or not hmac.compare_digest(token, self.server.runtime.csrf_token):
+            if not hmac.compare_digest(token, self.server.runtime.csrf_token):
                 raise PermissionError("控制页已失效，请刷新本机页面")
-
-    def _list_ports(self):
-        return discover_ports()
 
     def do_GET(self):
         try:
@@ -2098,7 +2088,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/status":
                 self._send({"ok": True, "state": runtime.status(), "csrf_token": runtime.csrf_token})
             elif path == "/api/ports":
-                ports = self._list_ports()
+                ports = discover_ports()
                 self._send({
                     "ok": True, "ports": ports,
                     "legacy_count": sum(1 for row in ports if row.get("legacy")),
